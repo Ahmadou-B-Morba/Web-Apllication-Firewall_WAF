@@ -1,19 +1,48 @@
 {
+  "description": "Règles de détection des bots et scanners automatiques. Ce fichier protège contre les outils de reconnaissance et d'analyse automatique qui cherchent des failles de sécurité.",
   "nom_categorie": "Atténuation des Bots & Scanners",
   "regles": [
     {
       "id": "BOT-001",
-      "nom": "Bot/Scanner User-Agent",
-      "regex": "(?i)(sqlmap|nikto|dirbuster|gobuster|python-requests|curl|wget|nmap|zgrab|masscan)",
+      "nom": "Outils de scanning automatiques connus",
+      "regex": "(?i)(sqlmap/|nikto/|dirbuster/|gobuster/|nmap/|masscan/|zgrab/|nessus/|openvas/|burpsuite/|acunetix/|nessus/|metasploit/|john/|hydra/|medusa/|wpscan/|joomscan/|drupal/|wpbf/|xsser/|skipfish/|w3af/|arachni/)",
       "gravite": "Moyenne",
-      "commentaire": "Bloque les outils automatisés basés sur leur signature User-Agent."
+      "commentaire": "Détecte les outils de scan de sécurité connus par leur signature dans le User-Agent (ex: sqlmap/1.7)."
     },
     {
       "id": "BOT-002",
-      "nom": "Headless Browsers",
-      "regex": "(?i)(HeadlessChrome|PhantomJS|Puppeteer)",
+      "nom": "User-Agents de scripts automatisés",
+      "regex": "(?i)(python-requests/|python-urllib/|python-httpx/|java/|go-http-client/|scrapy/|pydio/|libwww-perl/|lwp-request/|python-http/|urllib/|httpx/|aiohttp/|requests/)",
       "gravite": "Moyenne",
-      "commentaire": "Détecte les navigateurs sans interface souvent utilisés pour le scraping massif."
+      "commentaire": "Détecte les User-Agents typiques des scripts automatisés (Python, Java, Go, Perl)."
+    },
+    {
+      "id": "BOT-003",
+      "nom": "Navigateurs headless (sans interface)",
+      "regex": "(?i)(HeadlessChrome/|PhantomJS/|Puppeteer/|Playwright/|Selenium/)\\s*[0-9]+\\.[0-9]+(?:\\.[0-9]+)*",
+      "gravite": "Basse",
+      "commentaire": "Détecte les navigateurs sans interface (HeadlessChrome/114.0.0.0)."
+    },
+    {
+      "id": "BOT-004",
+      "nom": "Requêtes suspectes de type scanner",
+      "regex": "(?i)(\\b(?:GET|POST|PUT|DELETE|OPTIONS|HEAD)\\b\\s+[/\\w.-]+\\s+HTTP/|\\b(?:CONNECT|TRACE|TRACK)\\b\\s+)",
+      "gravite": "Basse",
+      "commentaire": "Détecte les requêtes HTTP mal formées ou typiques des scanners."
+    },
+    {
+      "id": "BOT-005",
+      "nom": "Requêtes avec User-Agent vide ou suspect",
+      "regex": "(?i)(^$|-|--|\\b(?:none|null|empty|unknown|anonymous)\\b)",
+      "gravite": "Basse",
+      "commentaire": "Détecte les requêtes avec un User-Agent vide ou suspect."
+    },
+    {
+      "id": "BOT-006",
+      "nom": "Requêtes avec Accept vide ou suspect",
+      "regex": "(?i)(Accept:\\s*(?:\\*|\\*/\\*|-|--|none|null|empty))",
+      "gravite": "Basse",
+      "commentaire": "Détecte les requêtes avec un header Accept vide ou suspect."
     }
   ]
 }

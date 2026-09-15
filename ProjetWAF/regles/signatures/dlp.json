@@ -1,26 +1,55 @@
 {
+  "description": "Règles de prévention de fuite de données (DLP). Ce fichier protège contre la fuite accidentelle ou malveillante de données sensibles.",
   "nom_categorie": "Data Loss Prevention (DLP)",
   "regles": [
     {
       "id": "DLP-001",
-      "nom": "Fuite de numéro de Carte Bancaire",
-      "regex": "\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13})\\b",
+      "nom": "Fuite de numéro de carte bancaire",
+      "regex": "\\b(?:4[0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}|5[1-5][0-9]{2}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}|3[47][0-9]{2}[\\s-]?[0-9]{6}[\\s-]?[0-9]{5}|6(?:011|5[0-9]{2})[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4})\\b",
       "gravite": "Critique",
-      "commentaire": "Détecte les numéros de cartes Visa/Mastercard/Amex dans la réponse du serveur."
+      "commentaire": "Détecte les numéros de cartes bancaires (Visa, Mastercard, Amex, Discover) avec ou sans séparateurs."
     },
     {
       "id": "DLP-002",
-      "nom": "Fuite d'erreur système (Stacktrace)",
-      "regex": "(?i)(stack trace|exception in thread|at line [0-9]+|mysql_fetch_array|Internal Server Error)",
+      "nom": "Fuite d'erreur système (Stack Trace)",
+      "regex": "(?i)(\\bat\\s+[a-zA-Z0-9_.]+\\s*\\([^)]+\\)|Stack\\s+Trace:|Exception\\s+in\\s+thread\\s+\"[^\"]+\"|File\\s+\"[^\"]+\"\\s*,\\s*line\\s+\\d+|at\\s+line\\s+\\d+|mysql_(?:fetch|query|connect|error)_[a-z]+|Internal\\s+Server\\s+Error\\s*[0-9]{3}|Warning:\\s*[a-zA-Z]+\\s+in\\s+[^\\s]+\\s+on\\s+line\\s+\\d+)",
       "gravite": "Moyenne",
-      "commentaire": "Empêche l'exposition de détails techniques lors d'un crash."
+      "commentaire": "Détecte les stack traces et messages d'erreur système détaillés (ex: 'at MyClass.java:42')."
     },
     {
       "id": "DLP-003",
-      "nom": "Fuite d'adresse email",
-      "regex": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b",
+      "nom": "Fuite d'adresse email dans les paramètres",
+      "regex": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b(?:;|,|\\s|$|&|\\?)",
       "gravite": "Moyenne",
-      "commentaire": "Détecte la présence d'une adresse email dans les paramètres ou la réponse (fuite de données)."
+      "commentaire": "Détecte les adresses email UNIQUEMENT lorsqu'elles sont suivies d'un séparateur (;, ,, espace, etc.)."
+    },
+    {
+      "id": "DLP-004",
+      "nom": "Fuite de token API ou de session",
+      "regex": "(?i)(\\b(?:api[_-]?key|api[_-]?secret|access[_-]?token|auth[_-]?token|session[_-]?id|session[_-]?token|jwt|bearer|x[_-]?access[_-]?token|x[_-]?csrf[_-]?token|x[_-]?auth[_-]?token)\\s*[=:]\\s*[\"']?[a-zA-Z0-9._-]{20,}[\"']?)",
+      "gravite": "Critique",
+      "commentaire": "Détecte les tokens d'API, JWT ou Bearer dans les paramètres ou headers (au moins 20 caractères)."
+    },
+    {
+      "id": "DLP-005",
+      "nom": "Fuite de numéro de téléphone",
+      "regex": "\\b(?:\\+?[1-9]\\d{0,2}[\\s.-]?\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}|0[1-9]\\d{8}|0[1-9]\\d{2}[\\s.-]?\\d{2}[\\s.-]?\\d{2}[\\s.-]?\\d{2})\\b",
+      "gravite": "Moyenne",
+      "commentaire": "Détecte les numéros de téléphone au format international ou français."
+    },
+    {
+      "id": "DLP-006",
+      "nom": "Fuite de mot de passe dans les paramètres",
+      "regex": "(?i)(\\b(?:password|pass|pwd|motdepasse|mdp)\\s*[=:]\\s*[\"']?[^\"'&\\s]{8,}[\"']?)",
+      "gravite": "Haute",
+      "commentaire": "Détecte les paramètres contenant des mots de passe avec au moins 8 caractères."
+    },
+    {
+      "id": "DLP-007",
+      "nom": "Fuite de clé secrète ou de mot de passe en clair",
+      "regex": "(?i)(\\b(?:secret|private[_-]?key|encryption[_-]?key|db[_-]?password|db[_-]?pass|admin[_-]?password)\\s*[=:]\\s*[\"']?[^\"'&\\s]{8,}[\"']?)",
+      "gravite": "Critique",
+      "commentaire": "Détecte les paramètres contenant des clés secrètes ou des mots de passe de base de données."
     }
   ]
 }

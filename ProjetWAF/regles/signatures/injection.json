@@ -1,26 +1,48 @@
 {
+  "description": "Règles de détection des attaques par injection (SQL, NoSQL, OS Command). Ce fichier protège contre les tentatives de manipulation de bases de données, d'exécution de commandes système et d'injection NoSQL.",
   "nom_categorie": "Injections (SQL, NoSQL, OS)",
   "regles": [
     {
       "id": "SQLI-001",
-      "nom": "SQL Injection",
-      "regex": "(?i)(\\bunion\\b|\\bselect\\b|\\binsert\\b|\\bupdate\\b|\\bdelete\\b|\\bdrop\\b|\\bgroup by\\b|\\border by\\b|'\\s*(or|and)\\s|'\\s*=\\s*'|--\\s|#|\\/\\*)",
+      "nom": "Injection SQL - Syntaxe complète",
+      "regex": "(?i)(\\b(?:union\\s+all\\s+select|select\\s+.*\\s+from\\s+\\w+|insert\\s+into\\s+\\w+|update\\s+\\w+\\s+set\\s+\\w+=|delete\\s+from\\s+\\w+|drop\\s+table\\s+\\w+|group\\s+by\\s+\\w+|order\\s+by\\s+\\w+)\\b|--\\s|#\\s|/\\*\\*?|'\\s*(?:or|and)\\s*'[^=])",
       "gravite": "Critique",
-      "commentaire": "Détecte les tentatives d'évasion de syntaxe SQL et les mots-clés de manipulation de base de données."
+      "commentaire": "Détecte les motifs SQL complets comme 'SELECT * FROM users' ou les commentaires SQL (--, #, /*). Évite les faux positifs sur des mots isolés comme 'select' ou 'or'."
+    },
+    {
+      "id": "SQLI-002",
+      "nom": "Injection SQL - Booléenne",
+      "regex": "(?i)('\\s*(?:or|and)\\s*['\"]?\\d+\\s*=\\s*\\d+|'\\s*(?:or|and)\\s*\\w+\\s*=\\s*'\\w+)",
+      "gravite": "Critique",
+      "commentaire": "Cible les injections booléennes typiques comme \"' OR '1'='1\" ou \"' AND 1=1\". Ces motifs sont presque toujours malveillants dans une requête."
     },
     {
       "id": "NOSQL-001",
-      "nom": "MongoDB Operator Injection",
-      "regex": "(\\$gt|\\$ne|\\$where|\\$regex|\\$lt|\\$lte)",
+      "nom": "Injection NoSQL - Opérateurs MongoDB",
+      "regex": "(?i)(\\$(?:gt|lt|lte|gte|ne|in|nin|regex|where|eval|not)\\s*:\\s*[\"{])",
       "gravite": "Haute",
-      "commentaire": "Détecte l'injection d'opérateurs logiques MongoDB dans les paramètres JSON ou URL."
+      "commentaire": "Détecte les opérateurs MongoDB comme $gt, $lt, $where UNIQUEMENT lorsqu'ils sont suivis de ':' (format JSON). Cela évite les faux positifs sur des chaînes isolées contenant '$gt'."
     },
     {
       "id": "OSI-001",
-      "nom": "Command Injection",
-      "regex": "(;|\\||&&|\\$\\(|`|\\b(cat|ls|pwd|whoami|netstat|ifconfig|ipconfig)\\b)",
+      "nom": "Injection de commandes OS - Méta-caractères",
+      "regex": "([;|&`]|\\$\\()",
       "gravite": "Critique",
-      "commentaire": "Repère l'utilisation de méta-caractères shell pour exécuter des commandes système."
+      "commentaire": "Détecte les méta-caractères shell (;, |, &, `, $( ) qui permettent l'exécution de commandes en chaîne."
+    },
+    {
+      "id": "OSI-002",
+      "nom": "Injection de commandes OS - Commandes dangereuses",
+      "regex": "(\\b(?:cat|ls|pwd|whoami|netstat|ifconfig|ipconfig|rm|mv|cp|chmod|chown|wget|curl|nc|nmap|echo|id|uname|passwd|shadow)\\b\\s+(?:>|>>|\\||&|;))",
+      "gravite": "Critique",
+      "commentaire": "Détecte les commandes système dangereuses (ls, cat, rm, etc.) UNIQUEMENT lorsqu'elles sont suivies d'un opérateur shell (>, |, &, ;). Cela évite de bloquer des mots comme 'cat' dans 'my_cat.jpg'."
+    },
+    {
+      "id": "OSI-003",
+      "nom": "Injection de commandes OS - Path Traversal + Commande",
+      "regex": "(\\.\\./|\\.\\.\\\\|/etc/passwd|/etc/shadow|/bin/sh|/bin/bash|/dev/|/proc/)\\s*[;|&`]",
+      "gravite": "Critique",
+      "commentaire": "Détecte les tentatives de path traversal combinées à l'exécution de commandes (ex: ../../bin/sh;)."
     }
   ]
 }

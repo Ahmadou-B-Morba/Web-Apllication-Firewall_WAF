@@ -47,6 +47,41 @@ waf_loader.load_all()
 # --- Routes à exclure (ex: static files) ---
 EXCLUDED_ROUTES = ["/static/", "/favicon.ico", "/clear_cache"]
 
+# Headers HTTP standards à exclure du scan de signatures.
+# Ce sont des headers protocolaires, imposés par le navigateur/curl/le client
+# HTTP, jamais vraiment "attaquables" en pratique, mais dont la syntaxe
+# standard déclenche de faux positifs :
+#   - Accept: "*/*" contient la sous-chaîne "/*", qui matche le pattern de
+#     commentaire SQL détecté par INJ-001. Résultat : la quasi-totalité des
+#     clients HTTP (curl, navigateurs) se faisaient bloquer par leur PROPRE
+#     header Accept par défaut, indépendamment de tout payload.
+#   - Content-Type multipart contient des ";" (boundary=...), Accept-Language
+#     contient des virgules/points-virgules, etc.
+# On garde volontairement le scan sur User-Agent, Referer, Cookie, Origin,
+# X-Forwarded-For et tout header non standard : ce sont de vrais vecteurs
+# d'attaque (payloads XSS/SQLi injectés dans un header, usurpation d'IP...).
+HEADERS_EXCLUS_DU_SCAN = {
+    "host",
+    "accept",
+    "accept-encoding",
+    "accept-language",
+    "accept-charset",
+    "connection",
+    "content-length",
+    "content-type",
+    "cache-control",
+    "pragma",
+    "upgrade-insecure-requests",
+    "dnt",
+    "sec-fetch-dest",
+    "sec-fetch-mode",
+    "sec-fetch-site",
+    "sec-fetch-user",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "sec-ch-ua-platform",
+}
+
 # TTL du cache Redis, en secondes.
 # - Un verdict "bloqué" reste en cache plus longtemps : peu de raisons pour
 #   qu'une même requête malveillante devienne légitime dans l'intervalle.
@@ -91,10 +126,17 @@ def waf_middleware():
         json_body = {}
 
     params = {
+        "__request_path__": request.path,  # ex: /admin, /.env — sans quoi les
+                                            # règles ciblant le chemin d'URL
+                                            # brut (ADMIN-001, etc.) ne se
+                                            # déclenchent jamais.
         **request.args.to_dict(),       # Query parameters (GET)
         **request.form.to_dict(),       # Form data (POST)
         **json_body,                    # JSON body
-        **dict(request.headers),        # Headers
+        **{
+            k: v for k, v in request.headers.items()
+            if k.lower() not in HEADERS_EXCLUS_DU_SCAN
+        },                               # Headers (hors headers protocolaires)
     }
 
     try:

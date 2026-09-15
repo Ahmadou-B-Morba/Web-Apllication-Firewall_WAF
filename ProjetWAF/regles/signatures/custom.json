@@ -1,19 +1,48 @@
 {
+  "description": "Règles personnalisées pour la protection spécifique de l'application. Ce fichier contient des règles adaptées à votre contexte particulier.",
   "nom_categorie": "Règles Personnalisées et DDoS",
   "regles": [
     {
       "id": "CUSTOM-001",
-      "nom": "Accès Administration non autorisé",
-      "regex": "(?i)(\\/admin|\\/wp-admin|\\/config|\\.env|\\.git)",
+      "nom": "Accès aux fichiers sensibles de l'application",
+      "regex": "(?i)(\\b\\.env\\b|\\b\\.env\\.|/\\.env\\b|/\\.env/|\\.env$|\\b\\.git\\b|/\\.git/|\\b\\.gitignore\\b|/\\.gitignore|\\b\\.htaccess\\b|/\\.htaccess|\\b\\.htpasswd\\b|/\\.htpasswd|/wp-admin/|/wp-login\\.php|/admin/|/administrator/|/config/|/configuration/|/backup/|/backups/|/dump/|/dumps/|/sql/|/db/|\\.bak$|\\.backup$|\\.sql$|\\.db$|\\.sqlite$|\\.log$|\\.conf$|\\.ini$)",
       "gravite": "Haute",
-      "commentaire": "Bloque l'accès aux dossiers sensibles si l'utilisateur n'est pas sur une IP blanche."
+      "commentaire": "Bloque l'accès aux fichiers sensibles comme .env, .git, .htaccess, /admin/, /wp-admin/, /config/, ainsi que les sauvegardes (.bak, .backup, .sql). Utilise des word boundaries (\\b) et des ancres ($) pour éviter les faux positifs."
     },
     {
-      "id": "DOS-001",
-      "nom": "Requête anormalement longue",
-      "regex": ".{2000,}",
+      "id": "CUSTOM-002",
+      "nom": "Requête avec paramètre anormalement long",
+      "regex": "([^&]+=)[^&]{2000,}(?:&|$)",
       "gravite": "Moyenne",
-      "commentaire": "Une URL ou un paramètre dépassant 2000 caractères est souvent signe d'une tentative de Buffer Overflow."
+      "commentaire": "Détecte les paramètres de requête individuels dépassant 2000 caractères (Buffer Overflow ou DoS)."
+    },
+    {
+      "id": "CUSTOM-003",
+      "nom": "Tentative de brute-force sur les interfaces d'authentification",
+      "regex": "(?i)(\\b(?:admin|administrator|root|superuser|wp-admin|wp-login|login|auth|signin|register)\\b.*(?:password|pass|pwd|user|username|email|credential)=[^&]+)",
+      "gravite": "Haute",
+      "commentaire": "Détecte les tentatives d'accès aux interfaces d'authentification avec des paramètres de connexion."
+    },
+    {
+      "id": "CUSTOM-004",
+      "nom": "Accès aux endpoints sensibles sans authentification",
+      "regex": "(?i)(/api/(?:admin|users|config|settings|database|backup)|/rest/(?:admin|users|config)|/graphql|/console|/phpmyadmin|/solr|/manager|/tomcat|/axis2)",
+      "gravite": "Haute",
+      "commentaire": "Détecte les tentatives d'accès aux endpoints sensibles comme /api/admin, /phpmyadmin, /solr."
+    },
+    {
+      "id": "CUSTOM-005",
+      "nom": "Requête avec trop de paramètres",
+      "regex": "(&[^&]+){20,}",
+      "gravite": "Basse",
+      "commentaire": "Détecte les requêtes contenant plus de 20 paramètres (DoS ou test de vulnérabilités)."
+    },
+    {
+      "id": "CUSTOM-006",
+      "nom": "Requête avec des caractères suspects répétés",
+      "regex": "([/?&%=])\\1{5,}",
+      "gravite": "Basse",
+      "commentaire": "Détecte les caractères comme /, ?, &, = ou % répétés 5 fois ou plus."
     }
   ]
 }

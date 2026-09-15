@@ -1,9 +1,9 @@
 # Activation de l'environnement virtuel
-Ac_venv:
+ac_venv:
     source mon_env/bin/activate
 
 # Désactivation de l'environnement virtuel
-Des_venv:
+des_venv:
     deactivate
 
 # Installation des dépendances
@@ -25,3 +25,8 @@ test:
 # Entraîner le modèle IA
 train_model:
     python3 train_model.py
+
+# Voir le status de la base de données
+db_status:
+    sudo systemctl status postgresql
+    
