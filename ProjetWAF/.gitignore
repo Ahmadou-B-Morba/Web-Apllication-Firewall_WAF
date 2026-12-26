@@ -44,3 +44,5 @@ logs/
 
 # .zip
 *.zip
+mon_env/
+ssl/*.pem
