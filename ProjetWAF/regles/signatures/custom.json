@@ -26,7 +26,7 @@
     {
       "id": "CUSTOM-004",
       "nom": "Accès aux endpoints sensibles sans authentification",
-      "regex": "(?i)(/api/(?:admin|users|config|settings|database|backup)|/rest/(?:admin|users|config)|/graphql|/console|/phpmyadmin|/solr|/manager|/tomcat|/axis2)",
+      "regex": "(?i)(/api/(?:admin|config|settings|database|backup)|/rest/(?:admin|config)|/graphql|/console|/phpmyadmin|/solr|/manager|/tomcat|/axis2)",
       "gravite": "Haute",
       "commentaire": "Détecte les tentatives d'accès aux endpoints sensibles comme /api/admin, /phpmyadmin, /solr."
     },

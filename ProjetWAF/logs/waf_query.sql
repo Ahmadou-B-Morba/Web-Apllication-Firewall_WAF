@@ -1,11 +1,8 @@
--- transfère carrément la propriété de la table à o_user
-ALTER TABLE attack_logs OWNER TO o_user;
-
 -- 1. Créer la base de données si elle n'existe pas
 CREATE DATABASE waf_bd;
 
 -- 2. Se connecter à la base de données
-/c waf_bd;
+\c waf_bd
 
 -- 3. Créer la table attack_logs avec une structure optimisée pour un WAF (Web Application Firewall)
 CREATE TABLE IF NOT EXISTS attack_logs (
@@ -77,6 +74,10 @@ BEGIN
     );
 END;
 $$ LANGUAGE plpgsql;
+
+-- Donner la table à l’utilisateur de l’application
+ALTER TABLE attack_logs OWNER TO o_user;
+GRANT USAGE, SELECT ON SEQUENCE attack_logs_id_seq TO o_user;
 
 -- 8. Exemple de requêtes utiles
 

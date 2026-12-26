@@ -5,7 +5,7 @@
     {
       "id": "XSS-001",
       "nom": "Balises HTML malveillantes avec attributs dangereux",
-      "regex": "(?i)(<script[^>]+(?:src|on\\w+)\\s*=\\s*[\"'][^\"']*[\"']|<iframe[^>]+src\\s*=\\s*[\"'][^\"']*[\"']|<object[^>]+data\\s*=\\s*[\"'][^\"']*[\"']|<embed[^>]+src\\s*=\\s*[\"'][^\"']*[\"']|<svg[^>]+on\\w+\\s*=\\s*[\"'][^\"']*[\"'])",
+      "regex": "(?i)(<script\\b|<(?:iframe|object|embed)\\b|<[a-z][^<>]*[\\s/\"']on[a-z]+\\s*=|javascript\\s*:[^\\s]+)",
       "gravite": "Haute",
       "commentaire": "Détecte les balises HTML comme <script>, <iframe>, <object> UNIQUEMENT lorsqu'elles contiennent des attributs dangereux (src, onerror, etc.). Cela évite de bloquer des balises légitimes."
     },
@@ -43,6 +43,12 @@
       "regex": "(?i)(<[a-z]+[^>]*(?:on\\w+|src|href)\\s*=\\s*[\"'][^\"']*[\"']>|<[a-z]+[^>]*>\\s*<\\/)",
       "gravite": "Moyenne",
       "commentaire": "Détecte les balises HTML avec des attributs suspects (on*, src, href) ou des balises mal fermées."
+    },
+    {
+      "id": "XSS-007",
+      "nom": "Exécution de code JavaScript masqué",
+      "regex": "(?i)\\b(?:eval|atob)\\s*\\(\\s*['\"]",
+      "gravite": "Critique"
     }
   ]
 }

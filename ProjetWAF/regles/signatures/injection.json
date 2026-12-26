@@ -4,13 +4,15 @@
   "regles": [
     {
       "id": "SQLI-001",
+"priority": 5,
       "nom": "Injection SQL - Syntaxe complète",
-      "regex": "(?i)(\\b(?:union\\s+all\\s+select|select\\s+.*\\s+from\\s+\\w+|insert\\s+into\\s+\\w+|update\\s+\\w+\\s+set\\s+\\w+=|delete\\s+from\\s+\\w+|drop\\s+table\\s+\\w+|group\\s+by\\s+\\w+|order\\s+by\\s+\\w+)\\b|--\\s|#\\s|/\\*\\*?|'\\s*(?:or|and)\\s*'[^=])",
+      "regex": "(?i)(\\b(?:union\\s+all\\s+select|select\\s+.*\\s+from\\s+\\w+|insert\\s+into\\s+\\w+|update\\s+\\w+\\s+set\\s+\\w+=|delete\\s+from\\s+\\w+|drop\\s+table\\s+\\w+|group\\s+by\\s+\\w+|order\\s+by\\s+\\d+)\\b|--\\s|#\\s|/\\*\\*?|'\\s*(?:or|and)\\s*'[^=])",
       "gravite": "Critique",
       "commentaire": "Détecte les motifs SQL complets comme 'SELECT * FROM users' ou les commentaires SQL (--, #, /*). Évite les faux positifs sur des mots isolés comme 'select' ou 'or'."
     },
     {
       "id": "SQLI-002",
+"priority": 5,
       "nom": "Injection SQL - Booléenne",
       "regex": "(?i)('\\s*(?:or|and)\\s*['\"]?\\d+\\s*=\\s*\\d+|'\\s*(?:or|and)\\s*\\w+\\s*=\\s*'\\w+)",
       "gravite": "Critique",
@@ -26,7 +28,7 @@
     {
       "id": "OSI-001",
       "nom": "Injection de commandes OS - Méta-caractères",
-      "regex": "([;|&`]|\\$\\()",
+      "regex": "(?i)(?:[;|&`]|\\$\\()\\s*(?:cat|ls|pwd|whoami|netstat|ifconfig|ipconfig|rm|mv|cp|chmod|chown|wget|curl|nc|nmap|echo|id|uname|passwd|shadow)(?![\\w=-])|\\b(?:cat|ls|pwd|whoami|netstat|ifconfig|ipconfig|rm|mv|cp|chmod|chown|wget|curl|nc|nmap|echo|id|uname|passwd|shadow)\\b\\s+(?:>|\\||&|;)",
       "gravite": "Critique",
       "commentaire": "Détecte les méta-caractères shell (;, |, &, `, $( ) qui permettent l'exécution de commandes en chaîne."
     },
@@ -43,6 +45,13 @@
       "regex": "(\\.\\./|\\.\\.\\\\|/etc/passwd|/etc/shadow|/bin/sh|/bin/bash|/dev/|/proc/)\\s*[;|&`]",
       "gravite": "Critique",
       "commentaire": "Détecte les tentatives de path traversal combinées à l'exécution de commandes (ex: ../../bin/sh;)."
+    },
+    {
+      "id": "SQLI-003",
+      "nom": "Injection SQL - UNION SELECT ou mot-clé en hexadécimal",
+      "priority": 5,
+      "regex": "(?i)(\\bunion\\s+(?:all\\s+)?select\\b|0x(?:53454c454354|554e494f4e))",
+      "gravite": "Critique"
     }
   ]
 }

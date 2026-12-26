@@ -234,8 +234,8 @@ class TestLogAttack:
             user_agent="ua",
         )
         assert ok is False
-        # Aucune entrée de backup ne doit être écrite si la DB a échoué
-        assert not patch_log_file.exists()
+        # La trace locale doit être conservée même si la DB a échoué
+        assert patch_log_file.exists()
 
     def test_erreur_postgres_retourne_false(self, monkeypatch, patch_log_file):
         import psycopg2

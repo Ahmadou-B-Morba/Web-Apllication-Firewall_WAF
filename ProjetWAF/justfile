@@ -30,3 +30,8 @@ train_model:
 db_status:
     sudo systemctl status postgresql
     
+# vérifier que les attaques ont été journalisées (lancé depuis ProjetWAF) :
+journal:
+    tail -n 2 logs/attacks.jsonl
+
+    

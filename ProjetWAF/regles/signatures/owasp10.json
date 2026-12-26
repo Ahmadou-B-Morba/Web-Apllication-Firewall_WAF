@@ -9,6 +9,7 @@
       "regles": [
         {
           "id": "INJ-001",
+"priority": 5,
           "nom": "Injection SQL - Syntaxe complète",
           "regex": "(?i)(\\b(?:union\\s+all\\s+select|select\\s+.*\\s+from\\s+\\w+|insert\\s+into\\s+\\w+|update\\s+\\w+\\s+set\\s+\\w+=|delete\\s+from\\s+\\w+|drop\\s+table\\s+\\w+)\\b|--\\s|#\\s|/\\*\\*?|'\\s*(?:or|and)\\s*'[^=])",
           "gravite": "Critique",
@@ -16,6 +17,7 @@
         },
         {
           "id": "INJ-002",
+"priority": 5,
           "nom": "Injection SQL - Booléenne",
           "regex": "(?i)('\\s*(?:or|and)\\s*['\"]?\\d+\\s*=\\s*\\d+|'\\s*(?:or|and)\\s*\\w+\\s*=\\s*'\\w+)",
           "gravite": "Critique",
@@ -31,7 +33,7 @@
         {
           "id": "INJ-004",
           "nom": "Injection de commandes OS",
-          "regex": "([;|&`]|\\$\\()|(\\b(?:cat|ls|pwd|whoami|netstat|ifconfig|ipconfig|rm|mv|cp|chmod|chown|wget|curl|nc|nmap|echo|id|uname|passwd|shadow)\\b\\s+(?:>|>>|\\||&|;))",
+          "regex": "(?i)(?:[;|&`]|\\$\\()\\s*(?:cat|ls|pwd|whoami|netstat|ifconfig|ipconfig|rm|mv|cp|chmod|chown|wget|curl|nc|nmap|echo|id|uname|passwd|shadow)(?![\\w=-])|\\b(?:cat|ls|pwd|whoami|netstat|ifconfig|ipconfig|rm|mv|cp|chmod|chown|wget|curl|nc|nmap|echo|id|uname|passwd|shadow)\\b\\s+(?:>|\\||&|;)",
           "gravite": "Critique",
           "commentaire": "Détecte les méta-caractères shell ou les commandes dangereuses suivies d'un opérateur shell."
         }
@@ -44,7 +46,7 @@
         {
           "id": "XSS-001",
           "nom": "Cross-Site Scripting - Balises avec attributs dangereux",
-          "regex": "(?i)(<script[^>]+(?:src|on\\w+)\\s*=\\s*[\"'][^\"']*[\"']|<iframe[^>]+src\\s*=\\s*[\"'][^\"']*[\"']|javascript\\s*:[^\\s]+)",
+          "regex": "(?i)(<script\\b|<(?:iframe|object|embed)\\b|<[a-z][^<>]*[\\s/\"']on[a-z]+\\s*=|javascript\\s*:[^\\s]+)",
           "gravite": "Haute",
           "commentaire": "Détecte les balises HTML malveillantes avec attributs dangereux ou le protocole javascript:."
         },

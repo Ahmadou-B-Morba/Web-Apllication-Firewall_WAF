@@ -1,6 +1,13 @@
+import os
+import sys
+# Permet de lancer « python3 proxy/transporteur.py » depuis n'importe où
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from dotenv import load_dotenv
 from flask import Flask, request, jsonify, Response
 import requests
-from urllib.parse import urljoin
 import logging
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -9,7 +16,8 @@ import ssl
 from app import waf_middleware  # Middleware WAF pour l'analyse des requêtes
 
 # Configuration
-BACKEND_URL = "https://backend-example.com"  # URL HTTPS du backend à protéger
+load_dotenv(os.path.join(ROOT, ".env"))
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")  # site à protéger
 PROXY_HOST = "0.0.0.0"  # Écoute sur toutes les interfaces
 PROXY_PORT = 8443  # Port HTTPS pour le proxy (sera ajusté si SSL est désactivé)
 TIMEOUT = 10  # Timeout en secondes pour les requêtes vers le backend
@@ -17,10 +25,11 @@ MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # Limite de taille des requêtes (16 Mo)
 
 # Configuration SSL/TLS pour le proxy (optionnelle)
 try:
-    SSL_CONTEXT = ssl.SSLContext(ssl.PROTOCOL_TLSv1_2)
+    SSL_CONTEXT = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    SSL_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_2
     SSL_CONTEXT.load_cert_chain(
-        certfile="ssl/cert.pem",  # Chemin relatif depuis ProjetWAF/
-        keyfile="ssl/key.pem"
+        certfile=os.path.join(ROOT, "ssl", "cert.pem"),
+        keyfile=os.path.join(ROOT, "ssl", "key.pem")
     )
     print("✅ SSL activé avec certificats.")
 except FileNotFoundError:
@@ -36,16 +45,12 @@ except Exception as e:
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
 
-# Configuration du logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler('proxy.log')  # Logs dans un fichier
-    ]
-)
+# Configuration du logging (handlers propres au proxy)
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+for handler in (logging.StreamHandler(), logging.FileHandler(os.path.join(ROOT, "proxy.log"))):
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+    logger.addHandler(handler)
 
 # Rate Limiting (100 requêtes/minute par IP)
 limiter = Limiter(
@@ -70,7 +75,7 @@ EXCLUDED_HEADERS = [
 
 # Headers à ajouter pour le forwarding (transparence)
 FORWARDED_HEADERS = {
-    'X-Forwarded-For': lambda: request.headers.get('X-Forwarded-For', request.remote_addr),
+    'X-Forwarded-For': lambda: request.remote_addr,
     'X-Forwarded-Proto': lambda: request.scheme,
     'X-Forwarded-Host': lambda: request.host
 }
@@ -87,7 +92,7 @@ def filter_headers(headers, request_obj=None):
 
     filtered = {
         key: value for key, value in headers.items()
-        if key not in EXCLUDED_HEADERS
+        if key.lower() not in {h.lower() for h in EXCLUDED_HEADERS}
     }
 
     # Ajouter les headers forwardés (seulement si req est disponible)
@@ -110,14 +115,15 @@ def forward_request(path):
         start_time = time.time()
 
         # Préparer l'URL du backend (avec path préservé)
-        backend_url = urljoin(BACKEND_URL, f"/{path}")
+        backend_url = f"{BACKEND_URL}/{path.lstrip('/')}"
+        if request.query_string:  # les paramètres GET étaient perdus
+            backend_url += "?" + request.query_string.decode("latin-1")
 
         # Préparer les arguments pour requests.request
         req_args = {
             "method": request.method,
             "url": backend_url,
             "headers": filter_headers(request.headers),
-            "cookies": request.cookies,
             "allow_redirects": False,  # Gérer les redirections manuellement si nécessaire
             "timeout": TIMEOUT,
             "verify": True  # Vérifier le certificat SSL du backend
@@ -137,10 +143,12 @@ def forward_request(path):
         )
 
         # Construire la réponse à retourner au client
-        response_headers = dict(resp.headers)
-        # Supprimer les headers qui pourraient causer des problèmes
-        response_headers.pop('Transfer-Encoding', None)
-        response_headers.pop('Connection', None)
+        # requests a déjà décompressé le corps : ces headers ne sont plus valables
+        a_retirer = {"transfer-encoding", "connection", "content-encoding", "content-length"}
+        source = getattr(getattr(resp, "raw", None), "headers", None) or resp.headers
+        response_headers = [  # liste : conserve plusieurs Set-Cookie
+            (k, v) for k, v in source.items() if k.lower() not in a_retirer
+        ]
 
         return Response(
             response=resp.content,
@@ -158,8 +166,7 @@ def forward_request(path):
     except requests.exceptions.SSLError as e:
         logger.error(f"SSL error when connecting to {BACKEND_URL}: {e}")
         return jsonify({
-            "error": "Backend SSL certificate verification failed",
-            "details": str(e)
+            "error": "Backend SSL certificate verification failed"
         }), 502
 
     except requests.exceptions.ConnectionError as e:
@@ -172,10 +179,10 @@ def forward_request(path):
     except requests.exceptions.RequestException as e:
         logger.error(f"Error forwarding request to {BACKEND_URL}/{path}: {e}")
         return jsonify({
-            "error": "Proxy error",
-            "details": str(e)
+            "error": "Proxy error"
         }), 500
 
+@app.route('/', defaults={'path': ''}, methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'])
 @app.route('/<path:path>', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'])
 @limiter.limit("100 per minute")  # Rate limiting global
 def proxy(path):

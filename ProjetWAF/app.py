@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify
 from logs.logger import log_attack
 from regles.loader import RuleLoader
+from moteur_ia.analyseur import AnalyseurWAF
 import redis
 from redis import Redis
 import hashlib
@@ -31,21 +32,59 @@ def generate_cache_key():
     malveillant puis une requête légitime) partageraient la même entrée de
     cache, faisant bloquer à tort tout trafic légitime pendant le TTL.
     """
-    body_bytes = request.get_data(cache=True) or b""
-    raw = (
-        request.path.encode("utf-8")
-        + request.query_string
-        + request.method.encode("utf-8")
-        + body_bytes
-    )
-    return hashlib.sha256(raw).hexdigest()
+    raw = json.dumps([
+        request.method,
+        request.path,
+        request.query_string.decode("latin-1"),
+        request.get_data(cache=True).decode("latin-1"),
+        request.content_type or "",
+        headers_a_analyser(),  # sinon un header malveillant échappe au scan
+    ])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+def headers_a_analyser():
+    return [
+        (k, v) for k, v in request.headers.items()
+        if k.lower() not in HEADERS_EXCLUS_DU_SCAN
+    ]
+
+def extraire_textes(data):
+    """Retourne toutes les chaînes d'un JSON (clés et valeurs), à toute profondeur."""
+    pile = [data]
+    while pile:
+        element = pile.pop()
+        if isinstance(element, str):
+            yield element
+        elif isinstance(element, dict):
+            pile.extend(element.keys())
+            pile.extend(element.values())
+        elif isinstance(element, list):
+            pile.extend(element)
+
+def valeurs_a_analyser():
+    """Tout ce que le WAF doit inspecter dans la requête."""
+    yield request.path
+    for source in (request.args, request.form):
+        for key, values in source.lists():  # lists() : garde les paramètres répétés
+            yield key
+            yield from values
+
+    body = request.get_json(silent=True)
+    if body is not None:
+        yield from extraire_textes(body)
+    elif request.mimetype not in ("multipart/form-data", "application/x-www-form-urlencoded"):
+        # Texte brut, XML, JSON mal formé... : on analyse le corps tel quel
+        yield request.get_data(cache=True).decode("utf-8", errors="ignore")
+
+    for _, value in headers_a_analyser():
+        yield value
 
 # --- Initialisation du moteur de règles ---
 waf_loader = RuleLoader()
 waf_loader.load_all()
 
 # --- Routes à exclure (ex: static files) ---
-EXCLUDED_ROUTES = ["/static/", "/favicon.ico", "/clear_cache"]
+EXCLUDED_ROUTES = ["/static/", "/favicon.ico"]
 
 # Headers HTTP standards à exclure du scan de signatures.
 # Ce sont des headers protocolaires, imposés par le navigateur/curl/le client
@@ -91,11 +130,25 @@ HEADERS_EXCLUS_DU_SCAN = {
 CACHE_TTL_BLOCKED = 300   # 5 minutes
 CACHE_TTL_ALLOWED = 60    # 1 minute
 
+SCORES = {"low": 0.3, "medium": 0.6, "high": 0.8, "critical": 1.0}
+
+def journaliser(attaque):
+    """Journalise une requête bloquée (y compris rejouée depuis le cache)."""
+    log_attack(
+        ip=request.remote_addr,
+        method=request.method,
+        uri=request.path,
+        user_agent=request.headers.get('User-Agent', 'Unknown'),
+        **attaque,
+    )
+
 # --- Middleware WAF ---
 @app.before_request
 def waf_middleware():
     # Exclure les routes sûres
-    if any(request.path.startswith(route) for route in EXCLUDED_ROUTES):
+    # (uniquement en lecture et sans paramètres, pour ne pas servir de contournement)
+    if (request.method in ("GET", "HEAD") and not request.query_string
+            and any(request.path.startswith(route) for route in EXCLUDED_ROUTES)):
         return None
 
     # Générer la clé de cache
@@ -113,54 +166,37 @@ def waf_middleware():
                 return cached_raw.decode("utf-8"), 400
 
             if cached.get("status") == "blocked":
+                if cached.get("attack"):
+                    journaliser(cached["attack"])
                 return cached["response"], 400
             # status == "allowed" : on ne rejoue pas le scan de règles,
             # on laisse Flask traiter la requête normalement.
             return None
 
-    # Analyser tous les champs possibles
-    json_body = {}
     try:
-        json_body = request.get_json(silent=True) or {}
-    except Exception:
-        json_body = {}
-
-    params = {
-        "__request_path__": request.path,  # ex: /admin, /.env — sans quoi les
-                                            # règles ciblant le chemin d'URL
-                                            # brut (ADMIN-001, etc.) ne se
-                                            # déclenchent jamais.
-        **request.args.to_dict(),       # Query parameters (GET)
-        **request.form.to_dict(),       # Form data (POST)
-        **json_body,                    # JSON body
-        **{
-            k: v for k, v in request.headers.items()
-            if k.lower() not in HEADERS_EXCLUS_DU_SCAN
-        },                               # Headers (hors headers protocolaires)
-    }
-
-    try:
-        for key, value in params.items():
-            if isinstance(value, (list, tuple)):
-                value = " ".join(value)
-            if isinstance(value, str):
-                match = waf_loader.check(str(value))
+        for value in valeurs_a_analyser():
+            if value:
+                value = str(value)
+                decode = AnalyseurWAF._nettoyer_donnees(value)
+                match = waf_loader.check(value) or (
+                    decode != value and waf_loader.check(decode)
+                )
                 if match:
-                    attack_info = f"[{match.get('id')}] {match.get('nom')}"
-                    log_attack(
-                        ip=request.remote_addr,
-                        attack_type=attack_info,
-                        payload=value,
-                        method=request.method,
-                        uri=request.path,
-                        user_agent=request.headers.get('User-Agent', 'Unknown')
-                    )
+                    regle_id = match.get("id", "")
+                    attaque = {
+                        "attack_type": f"[{regle_id}] {match.get('nom')}",
+                        # Ne jamais écrire en clair une donnée sensible (DLP)
+                        "payload": "[MASQUE]" if regle_id.startswith("DLP") else value,
+                        "risk_score": SCORES.get(match.get("gravite")),
+                        "is_obfuscated": decode != value,
+                    }
+                    journaliser(attaque)
                     response = "<h1>🚫 Accès Refusé</h1><p>Requête bloquée pour des raisons de sécurité.</p>"
                     if REDIS_AVAILABLE:
                         redis_client.setex(
                             cache_key,
                             CACHE_TTL_BLOCKED,
-                            json.dumps({"status": "blocked", "response": response}),
+                            json.dumps({"status": "blocked", "response": response, "attack": attaque}),
                         )
                     return response, 400
     except Exception as e:
@@ -185,7 +221,9 @@ def home():
 
 @app.route('/clear_cache')
 def clear_cache():
-    """Vide le cache Redis."""
+    """Vide le cache Redis (réservé à la machine locale)."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return "Accès interdit.", 403
     if REDIS_AVAILABLE:
         redis_client.flushdb()
         return "Cache Redis vidé avec succès.", 200

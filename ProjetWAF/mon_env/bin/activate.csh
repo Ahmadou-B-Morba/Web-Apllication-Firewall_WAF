@@ -13,13 +13,13 @@ setenv VIRTUAL_ENV '/home/ahmadou01/Téléchargements/Web-Apllication-Firewall_W
 
 set _OLD_VIRTUAL_PATH="$PATH"
 setenv PATH "$VIRTUAL_ENV/"bin":$PATH"
+setenv VIRTUAL_ENV_PROMPT mon_env
 
 
 set _OLD_VIRTUAL_PROMPT="$prompt"
 
 if (! "$?VIRTUAL_ENV_DISABLE_PROMPT") then
-    set prompt = '(mon_env) '"$prompt"
-    setenv VIRTUAL_ENV_PROMPT '(mon_env) '
+    set prompt = "("mon_env") $prompt:q"
 endif
 
 alias pydoc python -m pydoc

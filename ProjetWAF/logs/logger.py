@@ -9,16 +9,15 @@ from typing import Optional, Dict, Any, Union
 # Charger les variables d'environnement
 load_dotenv()
 
-# Configurer le logging pour les erreurs
-logging.basicConfig(
-    level=logging.ERROR,
-    format='%(asctime)s - %(levelname)s - %(message)s',
-    filename='logs/waf_logger_errors.log'
-)
+# Logger dédié (sans basicConfig, qui écraserait la configuration du proxy)
+LOG_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger(__name__)
+_handler = logging.FileHandler(os.path.join(LOG_DIR, "waf_logger_errors.log"), encoding="utf-8")
+_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+logger.addHandler(_handler)
 
 # Chemin du fichier de backup local
-LOCAL_LOG_FILE = "logs/attacks.jsonl"
+LOCAL_LOG_FILE = os.path.join(LOG_DIR, "attacks.jsonl")
 
 def get_db_connection():
     """
@@ -34,7 +33,8 @@ def get_db_connection():
             user=os.getenv("DB_USER"),
             password=os.getenv("DB_PASSWORD"),
             host=os.getenv("DB_HOST", "localhost"),
-            port=os.getenv("DB_PORT", "5432")
+            port=os.getenv("DB_PORT", "5432"),
+            connect_timeout=3
         )
         return conn
     except psycopg2.OperationalError as e:
@@ -116,6 +116,31 @@ def log_attack(
 
         # Nettoyer le payload
         sanitized_payload = sanitize_payload(payload)
+        attack_type = attack_type[:100]  # taille des colonnes SQL
+        method = method[:10] if method else method
+
+        # Sauvegarder dans un fichier local (d'abord : la trace reste même si la base est indisponible)
+        log_entry = {
+            "timestamp": datetime.now().isoformat(),
+            "ip": ip,
+            "attack_type": attack_type,
+            "payload": sanitized_payload,
+            "method": method,
+            "uri": uri,
+            "user_agent": user_agent,
+            "risk_score": risk_score,
+            "action": action,
+            "session_id": session_id,
+            "headers": headers,
+            "is_obfuscated": is_obfuscated
+        }
+
+        try:
+            with open(LOCAL_LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(log_entry, ensure_ascii=False) + "\n")
+        except IOError as e:
+            logger.error(f"❌ Impossible d'écrire dans {LOCAL_LOG_FILE}: {e}")
+            return False
 
         # Préparer les données pour PostgreSQL
         conn = get_db_connection()
@@ -146,7 +171,7 @@ def log_attack(
                     user_agent,
                     risk_score,
                     action,
-                    headers,
+                    json.dumps(headers) if headers else None,
                     is_obfuscated
                 ])
             else:
@@ -179,29 +204,6 @@ def log_attack(
         finally:
             cur.close()
             conn.close()
-
-        # Sauvegarder dans un fichier local (backup)
-        log_entry = {
-            "timestamp": datetime.now().isoformat(),
-            "ip": ip,
-            "attack_type": attack_type,
-            "payload": sanitized_payload,
-            "method": method,
-            "uri": uri,
-            "user_agent": user_agent,
-            "risk_score": risk_score,
-            "action": action,
-            "session_id": session_id,
-            "headers": headers,
-            "is_obfuscated": is_obfuscated
-        }
-
-        try:
-            with open(LOCAL_LOG_FILE, "a", encoding="utf-8") as f:
-                f.write(json.dumps(log_entry, ensure_ascii=False) + "\n")
-        except IOError as e:
-            logger.error(f"❌ Impossible d'écrire dans {LOCAL_LOG_FILE}: {e}")
-            return False
 
         return True
 

@@ -1,4 +1,5 @@
 import sys
+import html
 import os
 import re
 import urllib.parse
@@ -64,57 +65,33 @@ class AnalyseurWAF:
             re.compile(r'[^\x00-\x7F]'),      # Non-ASCII characters (Unicode)
         ]
 
-    def _nettoyer_donnees(self, data: Union[str, bytes, None]) -> str:
+    @staticmethod
+    def _nettoyer_donnees(data: Union[str, bytes, None]) -> str:
         """
-        Nettoie et décode les données pour éviter les contournements.
-        Applique plusieurs passes de décodage pour détecter :
-        - URL Encoding (%20, %2520, etc.)
-        - Unicode escaping
-        - Hex encoding
-        - Base64 (optionnel)
-
-        Args:
-            data: Données à nettoyer (str, bytes, ou None).
-
-        Returns:
-            str: Données décodées.
+        Décode les données pour éviter les contournements : encodage URL
+        (simple ou multiple, %uXXXX), entités HTML, échappements \\uXXXX et
+        \\xXX. L'hexadécimal 0x... décodé est AJOUTÉ au texte d'origine.
         """
         if data is None:
             return ""
+        if isinstance(data, bytes):
+            data = data.decode("utf-8", errors="ignore")
+        texte = str(data)
 
-        try:
-            # Convertir en str si c'est des bytes
-            if isinstance(data, bytes):
-                data = data.decode("utf-8", errors="ignore")
+        for _ in range(5):  # borné pour ne pas boucler sur une entrée piégée
+            precedent = texte
+            texte = urllib.parse.unquote(texte)
+            texte = re.sub(r"(?:%u|\\u)([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})",
+                           lambda m: chr(int(m.group(1) or m.group(2), 16)), texte)
+            texte = html.unescape(texte)
+            if texte == precedent:
+                break
 
-            texte = str(data)
-            precedent = None
-
-            # Décodage URL (jusqu'à stabilisation)
-            while precedent != texte:
-                precedent = texte
-                texte = urllib.parse.unquote(texte)
-
-            # Décodage des caractères Unicode (\u0041 -> A)
-            texte = texte.encode("utf-8", errors="ignore").decode("unicode-escape", errors="ignore")
-
-            # Décodage de l'hexadécimal brut (ex: 0x53454C454354 -> SELECT)
-            # On décode et on AJOUTE le résultat au texte (au lieu de remplacer)
-            # pour ne pas perdre le payload original dans le scan.
-            for hexmatch in re.finditer(r'0x([0-9a-fA-F]{4,})', texte):
-                hex_digits = hexmatch.group(1)
-                if len(hex_digits) % 2 == 0:
-                    try:
-                        decoded = bytes.fromhex(hex_digits).decode("utf-8", errors="ignore")
-                        if decoded.isprintable():
-                            texte += " " + decoded
-                    except ValueError:
-                        pass
-
-            return texte
-        except Exception as e:
-            logger.error(f"Erreur lors du nettoyage des données: {e}")
-            return str(data)
+        for hex_digits in re.findall(r"0x((?:[0-9a-fA-F]{2}){2,})", texte):
+            decode = bytes.fromhex(hex_digits).decode("utf-8", errors="ignore")
+            if decode.isprintable():
+                texte += " " + decode
+        return texte
 
     def _detecter_obfuscation(self, texte: str) -> bool:
         """
@@ -238,19 +215,20 @@ class AnalyseurWAF:
             AnalyseResult: Résultat de l'analyse.
         """
         composants = {
-            "method": methode,
-            "url": url,
-            "query_params": str(query_params) if query_params else None,
-            "headers": str(headers) if headers else None,
-            "body": body
+            "method": [methode],
+            "url": [url],
+            "query_params": list((query_params or {}).values()),
+            "headers": list((headers or {}).values()),
+            "body": [body],
         }
 
-        for nom, valeur in composants.items():
-            if not valeur:
-                continue
-            resultat = self.analyser_requete(valeur, source=nom)
-            if resultat.status == "blocked":
-                return resultat
+        for nom, valeurs in composants.items():
+            for valeur in valeurs:
+                if not valeur:
+                    continue
+                resultat = self.analyser_requete(valeur, source=nom)
+                if resultat.status == "blocked":
+                    return resultat
 
         return AnalyseResult(status="clean")
 
